@@ -1,0 +1,19 @@
+{
+  "appPort": "8080",
+  "appEnv": "local",
+  "sessionTtl": "720h",
+  "corsAllowedOrigins": [
+    "http://localhost:8081",
+    "http://localhost:19006"
+  ],
+  "uploadDir": "uploads",
+  "maxUploadBytes": 5242880,
+  "database": {
+    "host": "localhost",
+    "port": 5432,
+    "name": "bds",
+    "user": "postgres",
+    "password": "masterkey",
+    "sslMode": "disable"
+  }
+}

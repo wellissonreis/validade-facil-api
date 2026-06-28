@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: validade-facil-postgres
+    environment:
+      POSTGRES_USER: CPlus5
+      POSTGRES_PASSWORD: masterkey
+      POSTGRES_DB: CPlus5
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U CPlus5 -d CPlus5"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    image: migrate/migrate:v4.18.2
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://CPlus5:masterkey@postgres:5432/CPlus5?sslmode=disable
+      - up
+
+volumes:
+  postgres_data:
