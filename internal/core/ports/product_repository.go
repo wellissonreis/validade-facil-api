@@ -8,6 +8,7 @@ import (
 
 type ProductRepository interface {
 	List(context.Context, string, domain.ProductFilter) ([]domain.Product, error)
+	Summary(context.Context, string) (domain.ProductSummary, error)
 	Get(context.Context, string, string) (domain.Product, error)
 	Create(context.Context, string, domain.CreateProductInput) (domain.Product, error)
 	Update(context.Context, string, string, domain.UpdateProductInput) (domain.Product, error)

@@ -25,6 +25,7 @@ func NewRouter(deps Dependencies) http.Handler {
 	protected := http.NewServeMux()
 	protected.HandleFunc("GET /auth/me", deps.AuthHandler.Me)
 	protected.HandleFunc("POST /auth/logout", deps.AuthHandler.Logout)
+	protected.HandleFunc("GET /products/summary", deps.ProductHandler.Summary)
 	protected.HandleFunc("GET /products", deps.ProductHandler.List)
 	protected.HandleFunc("POST /products", deps.ProductHandler.Create)
 	protected.HandleFunc("GET /products/{id}", deps.ProductHandler.Get)

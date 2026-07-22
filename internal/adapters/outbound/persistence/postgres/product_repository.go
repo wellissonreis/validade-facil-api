@@ -46,7 +46,7 @@ func (r *ProductRepository) List(ctx context.Context, userID string, filter doma
 		args = append(args, "%"+filter.Query+"%")
 		query += fmt.Sprintf(" AND (p.nome ILIKE $%d OR p.codigodebarras ILIKE $%d)", len(args), len(args))
 	}
-	query += ` ORDER BY p.nome`
+	query += ` ORDER BY p.nome limit 500`
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -63,6 +63,65 @@ func (r *ProductRepository) List(ctx context.Context, userID string, filter doma
 		products = append(products, product)
 	}
 	return products, rows.Err()
+}
+
+func (r *ProductRepository) Summary(ctx context.Context, userID string) (domain.ProductSummary, error) {
+	const query = `
+		WITH product_balances AS (
+			SELECT
+				p.id,
+				p.valid_until,
+				COALESCE(SUM(m.quantity_delta), 0)::int AS quantity
+			FROM products p
+			LEFT JOIN stock_movements m ON m.product_id = p.id
+			WHERE p.user_id = $1 AND p.archived_at IS NULL
+			GROUP BY p.id
+		),
+		lot_balances AS (
+			SELECT
+				l.id,
+				l.product_id,
+				l.valid_until,
+				COALESCE(SUM(m.quantity_delta), 0)::int AS quantity
+			FROM product_lots l
+			JOIN products p ON p.id = l.product_id
+			LEFT JOIN stock_movements m ON m.lot_id = l.id
+			WHERE p.user_id = $1 AND p.archived_at IS NULL AND l.archived_at IS NULL
+			GROUP BY l.id
+		),
+		lot_totals AS (
+			SELECT product_id, COALESCE(SUM(quantity), 0)::int AS quantity
+			FROM lot_balances
+			GROUP BY product_id
+		),
+		expiration_items AS (
+			SELECT valid_until, quantity
+			FROM lot_balances
+			WHERE quantity > 0
+			UNION ALL
+			SELECT pb.valid_until, GREATEST(pb.quantity - COALESCE(lt.quantity, 0), 0)::int AS quantity
+			FROM product_balances pb
+			LEFT JOIN lot_totals lt ON lt.product_id = pb.id
+			WHERE GREATEST(pb.quantity - COALESCE(lt.quantity, 0), 0) > 0
+		)
+		SELECT
+			(SELECT COUNT(*)::int FROM product_balances) AS total_products,
+			(SELECT COALESCE(SUM(quantity), 0)::int FROM product_balances) AS total_units,
+			(SELECT COUNT(*)::int FROM expiration_items WHERE quantity > 0 AND valid_until < CURRENT_DATE) AS expired,
+			(SELECT COUNT(*)::int FROM expiration_items WHERE quantity > 0 AND valid_until >= CURRENT_DATE AND valid_until <= CURRENT_DATE + INTERVAL '7 days') AS expiring_in_7_days,
+			(SELECT COUNT(*)::int FROM expiration_items WHERE quantity > 0 AND valid_until >= CURRENT_DATE AND valid_until <= CURRENT_DATE + INTERVAL '15 days') AS expiring_in_15_days,
+			(SELECT COUNT(*)::int FROM product_balances WHERE quantity <= 5) AS low_stock`
+
+	var summary domain.ProductSummary
+	err := r.db.QueryRowContext(ctx, query, userID).Scan(
+		&summary.TotalProducts,
+		&summary.TotalUnits,
+		&summary.Expired,
+		&summary.ExpiringIn7Days,
+		&summary.ExpiringIn15Days,
+		&summary.LowStock,
+	)
+	return summary, err
 }
 
 func (r *ProductRepository) Get(ctx context.Context, userID, productID string) (domain.Product, error) {

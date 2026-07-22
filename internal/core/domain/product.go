@@ -81,6 +81,15 @@ type StockComparison struct {
 	Movements      []StockMovement `json:"movements"`
 }
 
+type ProductSummary struct {
+	TotalProducts    int `json:"totalProducts"`
+	TotalUnits       int `json:"totalUnits"`
+	Expired          int `json:"expired"`
+	ExpiringIn7Days  int `json:"expiringIn7Days"`
+	ExpiringIn15Days int `json:"expiringIn15Days"`
+	LowStock         int `json:"lowStock"`
+}
+
 type ProductFilter struct {
 	Query   string
 	Barcode string

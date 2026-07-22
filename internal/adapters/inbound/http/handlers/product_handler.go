@@ -62,6 +62,19 @@ func (h *ProductHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, products)
 }
 
+func (h *ProductHandler) Summary(w http.ResponseWriter, r *http.Request) {
+	user, ok := requestUser(w, r)
+	if !ok {
+		return
+	}
+	summary, err := h.service.ProductSummary(r.Context(), user.ID)
+	if err != nil {
+		h.handleError(w, r, "summarize products", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, summary)
+}
+
 func (h *ProductHandler) Get(w http.ResponseWriter, r *http.Request) {
 	user, ok := requestUser(w, r)
 	if !ok {

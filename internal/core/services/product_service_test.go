@@ -23,6 +23,9 @@ func TestStockStatusDoesNotExpireToday(t *testing.T) {
 func (s *productRepositoryStub) List(context.Context, string, domain.ProductFilter) ([]domain.Product, error) {
 	return s.products, nil
 }
+func (s *productRepositoryStub) Summary(context.Context, string) (domain.ProductSummary, error) {
+	return domain.ProductSummary{TotalProducts: len(s.products)}, nil
+}
 func (s *productRepositoryStub) Get(context.Context, string, string) (domain.Product, error) {
 	return domain.Product{}, nil
 }

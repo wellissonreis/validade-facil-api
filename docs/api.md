@@ -20,6 +20,7 @@ Todas requerem `Authorization: Bearer <token>`.
 | `GET` | `/auth/me` | Usuário da sessão |
 | `POST` | `/auth/logout` | Encerra a sessão atual |
 | `GET` | `/products?query=&barcode=` | Lista ou busca produtos |
+| `GET` | `/products/summary` | Contadores de produtos e estoque para dashboard |
 | `POST` | `/products` | Cadastra produto e estoque inicial |
 | `GET` | `/products/{id}` | Consulta produto |
 | `PATCH` | `/products/{id}` | Atualiza produto |

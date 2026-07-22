@@ -24,6 +24,10 @@ func (s *ProductService) ListProducts(ctx context.Context, userID string, filter
 	return s.repository.List(ctx, userID, filter)
 }
 
+func (s *ProductService) ProductSummary(ctx context.Context, userID string) (domain.ProductSummary, error) {
+	return s.repository.Summary(ctx, userID)
+}
+
 func (s *ProductService) GetProduct(ctx context.Context, userID, productID string) (domain.Product, error) {
 	return s.repository.Get(ctx, userID, productID)
 }

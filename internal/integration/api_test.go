@@ -95,6 +95,12 @@ func TestInventoryFlow(t *testing.T) {
 		t.Fatalf("unexpected stock after output: %#v", product)
 	}
 
+	var summary domain.ProductSummary
+	doJSON(t, http.MethodGet, server.URL+"/products/summary", auth.Token, nil, http.StatusOK, &summary)
+	if summary.TotalProducts != 1 || summary.TotalUnits != 8 {
+		t.Fatalf("unexpected summary: %#v", summary)
+	}
+
 	var comparison domain.StockComparison
 	doJSON(t, http.MethodGet, server.URL+"/stock/comparison", auth.Token, nil, http.StatusOK, &comparison)
 	if comparison.CurrentBalance != 8 || comparison.Entries != 15 || comparison.Exits != 7 || comparison.Divergence != 0 {
