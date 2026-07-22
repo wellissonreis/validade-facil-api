@@ -1,46 +1,94 @@
-# Contrato da API
+<div align="center">
 
-Base local: `http://localhost:8080`. Corpos e respostas usam JSON, exceto upload de imagem.
+# Contrato HTTP — Validade Fácil API
 
-## Rotas públicas
+Referência de integração do aplicativo Validade Fácil com a API REST.
 
-| Método | Rota | Corpo |
-|---|---|---|
-| `GET` | `/health` | — |
-| `POST` | `/auth/register` | `{"username":"admin","password":"password123"}` |
-| `POST` | `/auth/login` | `{"username":"admin","password":"password123"}` |
-| `GET` | `/uploads/{arquivo}` | — |
+`http://localhost:8080` • JSON • Bearer Token
 
-## Rotas autenticadas
+</div>
 
-Todas requerem `Authorization: Bearer <token>`.
+## Convenções
+
+- Corpos e respostas utilizam `application/json`, exceto upload de imagem.
+- Datas de domínio utilizam o formato `AAAA-MM-DD`.
+- Identificadores são UUIDs.
+- Rotas protegidas exigem `Authorization: Bearer <token>`.
+- A URL base pode variar conforme o ambiente.
+
+## Autenticação
+
+### Criar usuário
+
+```http
+POST /auth/register
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "uma-senha-segura"
+}
+```
+
+### Iniciar sessão
+
+```http
+POST /auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "uma-senha-segura"
+}
+```
+
+Use o token retornado nas chamadas protegidas:
+
+```http
+Authorization: Bearer <token>
+```
+
+## Endpoints
+
+### Rotas públicas
 
 | Método | Rota | Finalidade |
-|---|---|---|
-| `GET` | `/auth/me` | Usuário da sessão |
+| --- | --- | --- |
+| `GET` | `/health` | Verifica a disponibilidade da API |
+| `POST` | `/auth/register` | Cria um usuário |
+| `POST` | `/auth/login` | Inicia uma sessão |
+| `GET` | `/uploads/{arquivo}` | Obtém uma imagem armazenada |
+
+### Rotas autenticadas
+
+| Método | Rota | Finalidade |
+| --- | --- | --- |
+| `GET` | `/auth/me` | Retorna o usuário da sessão |
 | `POST` | `/auth/logout` | Encerra a sessão atual |
 | `GET` | `/products?query=&barcode=` | Lista ou busca produtos |
-| `GET` | `/products/summary` | Contadores de produtos e estoque para dashboard |
+| `GET` | `/products/summary` | Retorna indicadores do dashboard |
 | `POST` | `/products` | Cadastra produto e estoque inicial |
-| `GET` | `/products/{id}` | Consulta produto |
-| `PATCH` | `/products/{id}` | Atualiza produto |
-| `DELETE` | `/products/{id}` | Arquiva produto |
+| `GET` | `/products/{id}` | Consulta um produto |
+| `PATCH` | `/products/{id}` | Atualiza um produto |
+| `DELETE` | `/products/{id}` | Arquiva um produto |
 | `POST` | `/products/{id}/stock-entries` | Registra entrada |
 | `POST` | `/products/{id}/stock-outputs` | Registra saída |
-| `POST` | `/products/{id}/discard-expired` | Descarta saldo vencido |
-| `POST` | `/products/{id}/image` | Envia imagem multipart no campo `image` |
-| `PATCH` | `/lots/{id}` | Altera validade do lote |
-| `GET` | `/stock/positions` | Posição consolidada |
-| `GET` | `/stock/movements` | Histórico de movimentações |
-| `GET` | `/stock/comparison` | Entradas, saídas e divergência |
+| `POST` | `/products/{id}/discard-expired` | Descarta o saldo vencido |
+| `POST` | `/products/{id}/image` | Envia imagem no campo multipart `image` |
+| `PATCH` | `/lots/{id}` | Atualiza a validade de um lote |
+| `GET` | `/stock/positions` | Consulta a posição consolidada |
+| `GET` | `/stock/movements` | Consulta o histórico |
+| `GET` | `/stock/comparison` | Compara entradas, saídas e divergência |
 
-Filtros de `/stock/movements` e `/stock/comparison`: `productId`, `lotId`, `startDate` e `endDate`. Datas usam `AAAA-MM-DD`.
+## Produtos
 
-## Produto
+### Cadastrar produto
 
-Cadastro:
+```http
+POST /products
+Authorization: Bearer <token>
+Content-Type: application/json
 
-```json
 {
   "codigoBarras": "789000000001",
   "nome": "Arroz",
@@ -50,7 +98,7 @@ Cadastro:
 }
 ```
 
-Resposta:
+Exemplo de resposta:
 
 ```json
 {
@@ -60,49 +108,116 @@ Resposta:
   "quantidade": 10,
   "validade": "2027-01-31",
   "lote": "LOTE-A",
-  "lotes": [{
-    "id": "uuid",
-    "codigo": "LOTE-A",
-    "quantidade": 10,
-    "validade": "2027-01-31",
-    "criadoEm": "2026-06-23T12:00:00Z",
-    "atualizadoEm": "2026-06-23T12:00:00Z"
-  }],
+  "lotes": [
+    {
+      "id": "uuid",
+      "codigo": "LOTE-A",
+      "quantidade": 10,
+      "validade": "2027-01-31",
+      "criadoEm": "2026-06-23T12:00:00Z",
+      "atualizadoEm": "2026-06-23T12:00:00Z"
+    }
+  ],
   "criadoEm": "2026-06-23T12:00:00Z",
   "atualizadoEm": "2026-06-23T12:00:00Z"
 }
 ```
 
-Entrada:
+### Registrar entrada
 
-```json
-{"quantidade":5,"validade":"2026-12-31","lote":"LOTE-B","motivo":"Compra"}
+```http
+POST /products/{id}/stock-entries
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "quantidade": 5,
+  "validade": "2026-12-31",
+  "lote": "LOTE-B",
+  "motivo": "Compra"
+}
 ```
 
-Saída automática FEFO:
+### Registrar saída automática por FEFO
 
-```json
-{"quantidade":2,"motivo":"Venda"}
+Quando `lotId` não é informado, a API prioriza o lote com vencimento mais próximo.
+
+```http
+POST /products/{id}/stock-outputs
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "quantidade": 2,
+  "motivo": "Venda"
+}
 ```
 
-Saída de lote específico:
+### Registrar saída de um lote específico
 
 ```json
-{"quantidade":2,"lotId":"uuid","motivo":"Venda"}
+{
+  "quantidade": 2,
+  "lotId": "uuid",
+  "motivo": "Venda"
+}
 ```
+
+## Consultas de estoque
+
+As rotas `/stock/movements` e `/stock/comparison` aceitam:
+
+| Filtro | Finalidade |
+| --- | --- |
+| `productId` | Restringe a um produto |
+| `lotId` | Restringe a um lote |
+| `startDate` | Data inicial no formato `AAAA-MM-DD` |
+| `endDate` | Data final no formato `AAAA-MM-DD` |
+
+Exemplo:
+
+```http
+GET /stock/movements?productId=uuid&startDate=2026-07-01&endDate=2026-07-31
+Authorization: Bearer <token>
+```
+
+## Upload de imagem
+
+```bash
+curl -X POST http://localhost:8080/products/{id}/image \
+  -H "Authorization: Bearer <token>" \
+  -F "image=@produto.webp"
+```
+
+Formatos aceitos: JPEG, PNG e WebP. O limite é definido por `MAX_UPLOAD_BYTES`.
 
 ## Erros
 
+Formato padrão:
+
 ```json
-{"error":{"code":"validation_error","message":"dados inválidos"}}
+{
+  "error": {
+    "code": "validation_error",
+    "message": "dados inválidos"
+  }
+}
 ```
 
-Códigos relevantes: `validation_error` (400), `unauthorized` (401), `not_found` (404), `conflict` (409) e `insufficient_stock` (409).
+| Código | HTTP | Significado |
+| --- | ---: | --- |
+| `validation_error` | 400 | Dados de entrada inválidos |
+| `unauthorized` | 401 | Sessão ausente ou inválida |
+| `not_found` | 404 | Recurso não encontrado |
+| `conflict` | 409 | Conflito com o estado atual |
+| `insufficient_stock` | 409 | Saldo insuficiente |
 
-## URL no Expo
+## Configuração da URL no aplicativo
 
-Configure `EXPO_PUBLIC_API_URL` no frontend:
+| Ambiente | `EXPO_PUBLIC_API_URL` |
+| --- | --- |
+| Expo Web / iOS Simulator | `http://localhost:8080` |
+| Android Emulator | `http://10.0.2.2:8080` |
+| Aparelho físico | `http://<IP-da-maquina>:8080` |
 
-- Expo Web/iOS Simulator: `http://localhost:8080`
-- Android Emulator: `http://10.0.2.2:8080`
-- Aparelho físico: `http://<IP-da-máquina>:8080`
+O dispositivo precisa alcançar a máquina que executa a API. Em produção, publique o serviço por HTTPS.
