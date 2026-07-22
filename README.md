@@ -1,16 +1,78 @@
-# Validade Fácil Backend
+# Validade Facil API
 
-API REST em Go para autenticação, catálogo de produtos, lotes, validades e controle transacional de estoque do Validade Fácil.
+API REST do Validade Facil, responsavel por autenticacao, catalogo de produtos, controle de lotes e processamento transacional das movimentacoes de estoque.
+
+O servico foi projetado para instalacoes com infraestrutura propria, mantendo dados operacionais centralizados em PostgreSQL e expondo um contrato HTTP para clientes moveis e outras integracoes autorizadas. O aplicativo oficial esta no repositorio [`validate-facil`](https://github.com/wellissonreis/validate-facil).
+
+## Responsabilidades
+
+- autenticacao de usuarios e gerenciamento de sessoes;
+- cadastro, consulta, atualizacao e arquivamento de produtos;
+- controle de lotes, datas de validade e imagens;
+- registro de entradas, saidas, ajustes e descartes;
+- calculo de saldo a partir do historico de movimentacoes;
+- baixa automatica por FEFO quando nenhum lote e informado;
+- indicadores consolidados para o dashboard operacional;
+- consultas de posicao, historico e comparacao de estoque.
+
+## Arquitetura
+
+O projeto adota arquitetura hexagonal para manter as regras de negocio independentes dos detalhes de transporte e persistencia.
+
+```text
+cmd/api/                         # inicializacao e composicao da aplicacao
+internal/core/domain/            # entidades e contratos do dominio
+internal/core/services/          # casos de uso e regras de negocio
+internal/core/ports/             # interfaces de entrada e saida
+internal/adapters/inbound/http/  # rotas, handlers e middlewares
+internal/adapters/outbound/      # persistencia PostgreSQL
+internal/database/               # conexao e suporte ao banco
+migrations/                      # evolucao versionada do schema
+docs/                            # contrato da API
+```
+
+Essa organizacao permite testar o dominio isoladamente e substituir componentes de infraestrutura sem transferir responsabilidades para a camada HTTP.
+
+## Integridade do estoque
+
+O saldo nao e armazenado diretamente no produto ou no lote. Ele e derivado da soma das movimentacoes registradas, preservando rastreabilidade e uma fonte unica para auditoria operacional.
+
+As operacoes de saida:
+
+- executam dentro de transacoes;
+- bloqueiam o produto durante a alteracao;
+- impedem a geracao de saldo negativo;
+- priorizam os lotes com menor validade pelo criterio FEFO quando o lote nao e especificado.
+
+## Seguranca
+
+- senhas protegidas com bcrypt;
+- tokens de sessao opacos, armazenados no banco somente como hash SHA-256;
+- rotas operacionais protegidas por autenticacao Bearer;
+- tempo de sessao configuravel;
+- CORS com origens permitidas configuraveis;
+- upload restrito a JPEG, PNG e WebP, com limite de tamanho configuravel.
+
+Credenciais e configuracoes especificas de cada ambiente nao devem ser versionadas. Para ambientes produtivos, utilize valores exclusivos, TLS, uma politica restritiva de CORS e gerenciamento apropriado de segredos.
 
 ## Stack
 
-- Go 1.22 e `net/http`
-- PostgreSQL 16
-- Docker Compose e migrations SQL
-- Arquitetura hexagonal
-- Sessões opacas com tokens armazenados como SHA-256 e senhas com bcrypt
+- Go 1.22 e biblioteca padrao `net/http`;
+- PostgreSQL 16;
+- pgx v5;
+- migrations SQL versionadas;
+- Docker Compose para infraestrutura local;
+- testes unitarios e de integracao.
 
-## Execução local
+## Execucao local
+
+### Pre-requisitos
+
+- Go 1.22 ou superior;
+- Docker com Compose para o ambiente PostgreSQL local;
+- CLI `migrate` apenas quando as migrations forem executadas fora do Docker.
+
+Crie a configuracao local e inicie a infraestrutura:
 
 ```sh
 cp .env.example .env
@@ -19,130 +81,102 @@ docker compose run --rm migrate
 go run ./cmd/api
 ```
 
-Ou, com `make` instalado:
+Com `make` instalado:
 
 ```sh
 make db-up
+make migrate-up
 make run
 ```
 
-A API inicia em `http://localhost:8080`. A conexao da API fica em `config.json`; por padrao usa banco `CPlus5`, usuario `CPlus5` e senha `masterkey`. Para trocar, edite:
+Por padrao, o servico responde em `http://localhost:8080`. Verifique a disponibilidade com:
 
-```json
-{
-  "database": {
-    "host": "localhost",
-    "port": 5432,
-    "name": "CPlus5",
-    "user": "CPlus5",
-    "password": "masterkey",
-    "sslMode": "disable"
-  }
-}
+```sh
+curl http://localhost:8080/health
 ```
 
-Se a porta 5432 estiver ocupada no Docker, altere `POSTGRES_PORT` no `.env` e a porta em `config.json`.
+## Configuracao
+
+A conexao principal e lida de `config.json`. A variavel `DATABASE_URL` pode ser usada quando a conexao nao estiver definida no arquivo.
+
+As demais opcoes operacionais estao documentadas em `.env.example`:
+
+| Configuracao | Finalidade |
+| --- | --- |
+| `APP_PORT` | porta HTTP do servico |
+| `APP_ENV` | identificacao do ambiente |
+| `SESSION_TTL` | duracao das sessoes autenticadas |
+| `CORS_ALLOWED_ORIGINS` | origens autorizadas a consumir a API |
+| `UPLOAD_DIR` | diretorio de armazenamento das imagens |
+| `MAX_UPLOAD_BYTES` | limite por arquivo enviado |
+| `POSTGRES_PORT` | porta publicada pelo PostgreSQL local |
 
 ## Migrations
 
-Para aplicar todas as migrations pendentes em um banco local fora do Docker, instale o CLI `migrate` e rode pela pasta `BackEnd/src`.
-
-Se o comando `migrate` nao existir no Windows, instale antes por uma destas opcoes:
-
-```bat
-scoop install migrate
-```
-
-Ou, se tiver Go instalado:
-
-```bat
-go install -tags "postgres" github.com/golang-migrate/migrate/v4/cmd/migrate@latest
-```
-
-Se instalou com `go install` e o Windows ainda nao reconhecer `migrate`, adicione esta pasta ao `PATH`:
-
-```text
-%USERPROFILE%\go\bin
-```
-
-Depois confirme que o comando ficou disponivel:
-
-```bat
-migrate -version
-```
-
-No Windows `cmd`:
-
-```bat
-migrate -path migrations -database "postgres://CPlus5:masterkey@localhost:5432/CPlus5?sslmode=disable" up
-```
-
-Exemplo usando o banco `bds`:
-
-```bat
-migrate -path migrations -database "postgres://bds:masterkey@localhost:5432/bds?sslmode=disable" up
-```
-
-No PowerShell:
-
-```powershell
-migrate -path migrations -database "postgres://CPlus5:masterkey@localhost:5432/CPlus5?sslmode=disable" up
-```
-
-Para desfazer apenas a ultima migration:
-
-```bat
-migrate -path migrations -database "postgres://CPlus5:masterkey@localhost:5432/CPlus5?sslmode=disable" down 1
-```
-
-Esse comando tambem aplica a migration `000003_auth_schema`, que cria o schema `validade` e move as tabelas de autenticacao para `validade.users` e `validade.sessions`.
-
-Se estiver usando o PostgreSQL do Docker Compose, use:
+Para aplicar migrations com o ambiente Docker:
 
 ```sh
 docker compose run --rm migrate
 ```
 
-## Autenticação
+Para usar uma instancia PostgreSQL externa:
 
-Crie o primeiro usuário:
+```sh
+migrate -path migrations -database "$DATABASE_URL" up
+```
+
+Reversoes devem ser executadas de forma deliberada e com backup validado:
+
+```sh
+migrate -path migrations -database "$DATABASE_URL" down 1
+```
+
+## Autenticacao
+
+Crie o usuario inicial:
 
 ```sh
 curl -X POST http://localhost:8080/auth/register \
   -H 'Content-Type: application/json' \
-  -d '{"username":"admin","password":"password123"}'
+  -d '{"username":"admin","password":"uma-senha-segura"}'
 ```
 
-Use o token retornado nas rotas protegidas:
+Envie o token retornado nas rotas protegidas:
 
 ```text
 Authorization: Bearer <token>
 ```
 
-## Recursos
+O contrato completo de endpoints, parametros e respostas esta em [docs/api.md](docs/api.md).
 
-- Autenticação: registro, login, sessão atual e logout.
-- Produtos: listagem, busca, consulta, cadastro, edição e arquivamento.
-- Estoque: entrada, saída específica por lote ou saída automática FEFO.
-- Lotes: atualização de validade e descarte de itens vencidos.
-- Consultas: posição, movimentações e comparação de estoque.
-- Imagens: upload JPEG, PNG ou WebP limitado por `MAX_UPLOAD_BYTES`.
-- CORS configurável por `CORS_ALLOWED_ORIGINS`.
+## Validacao
 
-O contrato completo está em [docs/api.md](docs/api.md).
-
-## Testes
+Execute a suite principal:
 
 ```sh
 go test ./...
 ```
 
-O teste ponta a ponta requer um banco migrado:
+Os testes de integracao que utilizam banco exigem um schema migrado e uma URL exclusiva de teste:
 
 ```sh
-TEST_DATABASE_URL='postgres://CPlus5:masterkey@localhost:5432/CPlus5?sslmode=disable' make test-integration
+TEST_DATABASE_URL='postgres://usuario:senha@localhost:5432/validade_facil_test?sslmode=disable' make test-integration
 ```
 
-## Modelo de estoque
+Nunca aponte a suite de integracao para um banco com dados de producao.
 
-O saldo não é armazenado no produto ou no lote. Ele é calculado pela soma imutável de `stock_movements`. Toda saída bloqueia o produto dentro de uma transação e impede saldo negativo. Sem um lote explícito, a saída consome primeiro os lotes com menor validade (FEFO).
+## Operacao em producao
+
+Antes de disponibilizar o servico:
+
+- forneca configuracoes e segredos por um mecanismo apropriado ao ambiente;
+- execute migrations como etapa controlada da implantacao;
+- limite CORS aos clientes autorizados;
+- publique a API somente por HTTPS;
+- mantenha backup e monitoramento do PostgreSQL;
+- use armazenamento persistente e protegido para os uploads;
+- acompanhe falhas HTTP, latencia e disponibilidade do endpoint `/health`.
+
+## Licenca
+
+Consulte o repositorio do produto para informacoes de licenciamento e distribuicao.
