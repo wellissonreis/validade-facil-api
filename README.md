@@ -1,141 +1,158 @@
-# Validade Facil API
+<div align="center">
 
-API REST do Validade Facil, responsavel por autenticacao, catalogo de produtos, controle de lotes e processamento transacional das movimentacoes de estoque.
+# Validade Fácil API
 
-O servico foi projetado para instalacoes com infraestrutura propria, mantendo dados operacionais centralizados em PostgreSQL e expondo um contrato HTTP para clientes moveis e outras integracoes autorizadas. O aplicativo oficial esta no repositorio [`validate-facil`](https://github.com/wellissonreis/validate-facil).
+### API transacional para controle de produtos, lotes, validades e estoque
+
+Back-end do Validade Fácil, desenvolvido em Go e PostgreSQL com arquitetura hexagonal, autenticação por sessão e rastreabilidade das movimentações.
+
+[![Go](https://img.shields.io/badge/Go-1.22-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Architecture](https://img.shields.io/badge/Arquitetura-Hexagonal-6C63FF)](#arquitetura)
+[![API](https://img.shields.io/badge/API-REST-009688)](docs/api.md)
+
+[Responsabilidades](#responsabilidades) • [Arquitetura](#arquitetura) • [Executar](#execução-local) • [Contrato HTTP](docs/api.md)
+
+</div>
+
+## Sobre o projeto
+
+A **Validade Fácil API** centraliza autenticação, catálogo e operações de estoque para o aplicativo [Validade Fácil](https://github.com/wellissonreis/validate-facil). Foi projetada para instalações com infraestrutura própria, mantendo os dados operacionais em PostgreSQL e expondo um contrato HTTP para clientes autorizados.
+
+O domínio prioriza consistência e auditoria: o saldo é calculado a partir do histórico de movimentações, saídas impedem estoque negativo e, quando nenhum lote é informado, a baixa segue o critério **FEFO** — primeiro o lote com vencimento mais próximo.
 
 ## Responsabilidades
 
-- autenticacao de usuarios e gerenciamento de sessoes;
-- cadastro, consulta, atualizacao e arquivamento de produtos;
-- controle de lotes, datas de validade e imagens;
-- registro de entradas, saidas, ajustes e descartes;
-- calculo de saldo a partir do historico de movimentacoes;
-- baixa automatica por FEFO quando nenhum lote e informado;
-- indicadores consolidados para o dashboard operacional;
-- consultas de posicao, historico e comparacao de estoque.
+| Domínio | Capacidades |
+| --- | --- |
+| **Autenticação** | Cadastro, login, consulta da sessão e logout |
+| **Produtos** | Cadastro, consulta, atualização, arquivamento e imagens |
+| **Lotes** | Identificação, validade, quantidade e atualização |
+| **Movimentações** | Entradas, saídas, ajustes e descartes |
+| **Estoque** | Saldo derivado do histórico, posição consolidada e comparação |
+| **Dashboard** | Indicadores agregados para acompanhamento operacional |
 
 ## Arquitetura
 
-O projeto adota arquitetura hexagonal para manter as regras de negocio independentes dos detalhes de transporte e persistencia.
+A aplicação usa arquitetura hexagonal para preservar as regras de negócio dos detalhes de HTTP e PostgreSQL.
+
+```mermaid
+flowchart LR
+    HTTP["HTTP / handlers"] --> Ports["Portas de entrada"]
+    Ports --> Core["Domínio e serviços"]
+    Core --> Out["Portas de saída"]
+    Out --> PG["PostgreSQL"]
+```
 
 ```text
-cmd/api/                         # inicializacao e composicao da aplicacao
-internal/core/domain/            # entidades e contratos do dominio
-internal/core/services/          # casos de uso e regras de negocio
-internal/core/ports/             # interfaces de entrada e saida
+cmd/api/                         # inicialização e composição
+internal/core/domain/            # entidades e contratos do domínio
+internal/core/services/          # casos de uso e regras de negócio
+internal/core/ports/             # interfaces de entrada e saída
 internal/adapters/inbound/http/  # rotas, handlers e middlewares
-internal/adapters/outbound/      # persistencia PostgreSQL
-internal/database/               # conexao e suporte ao banco
-migrations/                      # evolucao versionada do schema
+internal/adapters/outbound/      # persistência PostgreSQL
+internal/database/               # conexão e suporte ao banco
+migrations/                      # evolução versionada do schema
 docs/                            # contrato da API
 ```
 
-Essa organizacao permite testar o dominio isoladamente e substituir componentes de infraestrutura sem transferir responsabilidades para a camada HTTP.
+Essa estrutura favorece testes isolados do domínio e permite substituir componentes de infraestrutura sem levar regras de negócio para a camada HTTP.
 
-## Integridade do estoque
+## Consistência do estoque
 
-O saldo nao e armazenado diretamente no produto ou no lote. Ele e derivado da soma das movimentacoes registradas, preservando rastreabilidade e uma fonte unica para auditoria operacional.
+O saldo não é armazenado diretamente no produto ou lote; ele é derivado da soma das movimentações. Essa decisão mantém uma fonte única de auditoria e permite reconstruir a posição do estoque.
 
-As operacoes de saida:
+As saídas:
 
-- executam dentro de transacoes;
-- bloqueiam o produto durante a alteracao;
-- impedem a geracao de saldo negativo;
-- priorizam os lotes com menor validade pelo criterio FEFO quando o lote nao e especificado.
+- são executadas dentro de transações;
+- bloqueiam o produto durante a alteração;
+- rejeitam operações que gerariam saldo negativo;
+- aplicam FEFO quando o lote não é especificado.
 
-## Seguranca
+## Segurança
 
 - senhas protegidas com bcrypt;
-- tokens de sessao opacos, armazenados no banco somente como hash SHA-256;
-- rotas operacionais protegidas por autenticacao Bearer;
-- tempo de sessao configuravel;
-- CORS com origens permitidas configuraveis;
-- upload restrito a JPEG, PNG e WebP, com limite de tamanho configuravel.
+- tokens opacos, armazenados apenas como hash SHA-256;
+- rotas operacionais protegidas por Bearer Token;
+- duração de sessão configurável;
+- CORS com lista configurável de origens;
+- uploads limitados a JPEG, PNG e WebP, com tamanho máximo configurável.
 
-Credenciais e configuracoes especificas de cada ambiente nao devem ser versionadas. Para ambientes produtivos, utilize valores exclusivos, TLS, uma politica restritiva de CORS e gerenciamento apropriado de segredos.
+Em produção, utilize TLS, segredos exclusivos, política restritiva de CORS e armazenamento persistente protegido.
 
 ## Stack
 
-- Go 1.22 e biblioteca padrao `net/http`;
-- PostgreSQL 16;
-- pgx v5;
-- migrations SQL versionadas;
-- Docker Compose para infraestrutura local;
-- testes unitarios e de integracao.
+- Go 1.22 e `net/http`
+- PostgreSQL 16
+- pgx v5
+- migrations SQL versionadas
+- Docker Compose
+- testes unitários e de integração
 
-## Execucao local
+## Execução local
 
-### Pre-requisitos
+### Pré-requisitos
 
-- Go 1.22 ou superior;
-- Docker com Compose para o ambiente PostgreSQL local;
-- CLI `migrate` apenas quando as migrations forem executadas fora do Docker.
+- Go 1.22 ou superior
+- Docker com Compose
+- CLI `migrate` somente para migrations fora do Docker
 
-Crie a configuracao local e inicie a infraestrutura:
+### 1. Clone e configure
 
-```sh
+```bash
+git clone https://github.com/wellissonreis/validade-facil-api.git
+cd validade-facil-api
 cp .env.example .env
+```
+
+### 2. Inicie o banco e aplique as migrations
+
+```bash
 docker compose up -d postgres
 docker compose run --rm migrate
+```
+
+### 3. Execute a API
+
+```bash
 go run ./cmd/api
 ```
 
 Com `make` instalado:
 
-```sh
+```bash
 make db-up
 make migrate-up
 make run
 ```
 
-Por padrao, o servico responde em `http://localhost:8080`. Verifique a disponibilidade com:
+A API responde por padrão em `http://localhost:8080`. Verifique:
 
-```sh
+```bash
 curl http://localhost:8080/health
 ```
 
-## Configuracao
+## Configuração
 
-A conexao principal e lida de `config.json`. A variavel `DATABASE_URL` pode ser usada quando a conexao nao estiver definida no arquivo.
+A conexão principal é lida de `config.json`. A variável `DATABASE_URL` é usada quando a conexão não estiver definida no arquivo.
 
-As demais opcoes operacionais estao documentadas em `.env.example`:
-
-| Configuracao | Finalidade |
+| Variável | Finalidade |
 | --- | --- |
-| `APP_PORT` | porta HTTP do servico |
-| `APP_ENV` | identificacao do ambiente |
-| `SESSION_TTL` | duracao das sessoes autenticadas |
-| `CORS_ALLOWED_ORIGINS` | origens autorizadas a consumir a API |
-| `UPLOAD_DIR` | diretorio de armazenamento das imagens |
-| `MAX_UPLOAD_BYTES` | limite por arquivo enviado |
-| `POSTGRES_PORT` | porta publicada pelo PostgreSQL local |
+| `APP_PORT` | Porta HTTP do serviço |
+| `APP_ENV` | Identificação do ambiente |
+| `SESSION_TTL` | Duração das sessões |
+| `CORS_ALLOWED_ORIGINS` | Origens autorizadas |
+| `UPLOAD_DIR` | Diretório das imagens |
+| `MAX_UPLOAD_BYTES` | Limite de cada upload |
+| `POSTGRES_PORT` | Porta publicada pelo PostgreSQL local |
 
-## Migrations
+Consulte [.env.example](.env.example) para os valores disponíveis.
 
-Para aplicar migrations com o ambiente Docker:
+## Autenticação
 
-```sh
-docker compose run --rm migrate
-```
+Crie o usuário inicial:
 
-Para usar uma instancia PostgreSQL externa:
-
-```sh
-migrate -path migrations -database "$DATABASE_URL" up
-```
-
-Reversoes devem ser executadas de forma deliberada e com backup validado:
-
-```sh
-migrate -path migrations -database "$DATABASE_URL" down 1
-```
-
-## Autenticacao
-
-Crie o usuario inicial:
-
-```sh
+```bash
 curl -X POST http://localhost:8080/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"uma-senha-segura"}'
@@ -143,40 +160,57 @@ curl -X POST http://localhost:8080/auth/register \
 
 Envie o token retornado nas rotas protegidas:
 
-```text
+```http
 Authorization: Bearer <token>
 ```
 
-O contrato completo de endpoints, parametros e respostas esta em [docs/api.md](docs/api.md).
+Veja endpoints, filtros, payloads e erros em **[Contrato da API](docs/api.md)**.
 
-## Validacao
+## Migrations
 
-Execute a suite principal:
+Ambiente Docker:
 
-```sh
+```bash
+docker compose run --rm migrate
+```
+
+PostgreSQL externo:
+
+```bash
+migrate -path migrations -database "$DATABASE_URL" up
+```
+
+Reversões devem ser deliberadas e precedidas por backup validado:
+
+```bash
+migrate -path migrations -database "$DATABASE_URL" down 1
+```
+
+## Validação
+
+```bash
 go test ./...
 ```
 
-Os testes de integracao que utilizam banco exigem um schema migrado e uma URL exclusiva de teste:
+Testes de integração exigem um schema migrado e uma base exclusiva:
 
-```sh
+```bash
 TEST_DATABASE_URL='postgres://usuario:senha@localhost:5432/validade_facil_test?sslmode=disable' make test-integration
 ```
 
-Nunca aponte a suite de integracao para um banco com dados de producao.
+> Nunca execute a suíte de integração contra um banco com dados de produção.
 
-## Operacao em producao
+## Checklist de produção
 
-Antes de disponibilizar o servico:
+- fornecer configurações e segredos pelo mecanismo do ambiente;
+- executar migrations como etapa controlada da implantação;
+- limitar CORS aos clientes autorizados;
+- publicar a API apenas por HTTPS;
+- manter backup e monitoramento do PostgreSQL;
+- persistir e proteger o diretório de uploads;
+- acompanhar falhas HTTP, latência e o endpoint `/health`.
 
-- forneca configuracoes e segredos por um mecanismo apropriado ao ambiente;
-- execute migrations como etapa controlada da implantacao;
-- limite CORS aos clientes autorizados;
-- publique a API somente por HTTPS;
-- mantenha backup e monitoramento do PostgreSQL;
-- use armazenamento persistente e protegido para os uploads;
-- acompanhe falhas HTTP, latencia e disponibilidade do endpoint `/health`.
+## Repositórios do produto
 
-## Licenca
-
-Consulte o repositorio do produto para informacoes de licenciamento e distribuicao.
+- **Mobile:** [wellissonreis/validate-facil](https://github.com/wellissonreis/validate-facil)
+- **API:** [wellissonreis/validade-facil-api](https://github.com/wellissonreis/validade-facil-api)
